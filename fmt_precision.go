@@ -233,7 +233,7 @@ func (c *Conv) wrFloatWithPrecision(dest BuffDest, value float64, precision int)
 	// Extract integer and fractional parts
 	intPart := rounded
 	for i := 0; i < precision; i++ {
-		intPart /= 10
+		intPart = intPart / 10
 	}
 
 	fracPart := rounded - intPart*int64(multiplier)
@@ -248,10 +248,10 @@ func (c *Conv) wrFloatWithPrecision(dest BuffDest, value float64, precision int)
 		// Convert fractional part to string with leading zeros
 		// Build digits array in reverse order to avoid allocations
 		var digits [20]byte // Support up to 20 decimal places
-		temp := fracPart
+		temp := int(fracPart)
 		for i := 0; i < precision; i++ {
 			digits[i] = byte(temp%10) + '0'
-			temp /= 10
+			temp = temp / 10
 		}
 
 		// Write digits in reverse order (correct order)
