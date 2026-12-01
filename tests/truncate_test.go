@@ -58,6 +58,20 @@ func TestTruncate(t *testing.T) {
 			expected:    "", // No padding expected
 		},
 		{
+			name:        "UTF-8 Spanish accents never split mid-rune",
+			input:       "Sincronización automática",
+			maxWidth:    16,
+			useReserved: false,
+			expected:    "Sincronizació...",
+		},
+		{
+			name:        "UTF-8 short accented word within rune budget",
+			input:       "Podología",
+			maxWidth:    9,
+			useReserved: false,
+			expected:    "Podología",
+		},
+		{
 			name:        "With uint8 maxWidth",
 			input:       "Hello",
 			maxWidth:    uint8(8),

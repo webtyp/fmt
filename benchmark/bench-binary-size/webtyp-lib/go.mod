@@ -2,6 +2,6 @@ module webtyp-example
 
 go 1.25.2
 
-require webtyp.com/fmt v1.0.4
+require webtyp.com/fmt v1.0.5
 
 replace webtyp.com/fmt => ../../..

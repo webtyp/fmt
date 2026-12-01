@@ -51,20 +51,47 @@ func (c *Conv) validateIntParam(param any, allowZero bool) (int, bool) {
 	return val, val > 0
 }
 
+// utf8RuneCount counts UTF-8 code points in b without stdlib imports.
+func utf8RuneCount(b []byte) int {
+	n := 0
+	for _, c := range b {
+		if c&0xC0 != 0x80 {
+			n++
+		}
+	}
+	return n
+}
+
+// utf8PrefixRunes returns the byte prefix of s containing at most maxRunes UTF-8 code points,
+// never splitting a multi-byte sequence.
+func utf8PrefixRunes(s string, maxRunes int) string {
+	if maxRunes <= 0 {
+		return ""
+	}
+	runes := 0
+	for i := 0; i < len(s); i++ {
+		if s[i]&0xC0 != 0x80 {
+			if runes == maxRunes {
+				return s[:i]
+			}
+			runes++
+		}
+	}
+	return s
+}
+
 // truncateWithEllipsis helper method to reduce code duplication
 // Handles the common pattern of truncating content and adding ellipsis
 func (c *Conv) truncateWithEllipsis(content string, maxWidth int) {
 	ellipsisLen := len(ellipsisStr)
 	if maxWidth >= ellipsisLen {
-		contentToKeep := min(max(maxWidth-ellipsisLen, 0), len(content))
-		c.ResetBuffer(BuffOut)                       // Clear buffer using API
-		c.WrString(BuffOut, content[:contentToKeep]) // Write content using API
-		c.WrString(BuffOut, ellipsisStr)             // Append ellipsis using API
+		keep := max(maxWidth-ellipsisLen, 0)
+		c.ResetBuffer(BuffOut)
+		c.WrString(BuffOut, utf8PrefixRunes(content, keep))
+		c.WrString(BuffOut, ellipsisStr)
 	} else {
-		// Ellipsis doesn't fit, just truncate
-		contentToKeep := min(maxWidth, len(content))
-		c.ResetBuffer(BuffOut)                       // Clear buffer using API
-		c.WrString(BuffOut, content[:contentToKeep]) // Write using API
+		c.ResetBuffer(BuffOut)
+		c.WrString(BuffOut, utf8PrefixRunes(content, maxWidth))
 	}
 }
 
@@ -92,8 +119,8 @@ func (t *Conv) Truncate(maxWidth any, reservedChars ...any) *Conv {
 		return t
 	}
 
-	// OPTIMIZED: Use direct buffer length check
-	if t.outLen > mWI {
+	// Count UTF-8 runes so multi-byte characters (accents, CJK, emoji) are never split.
+	if utf8RuneCount(t.out[:t.outLen]) > mWI {
 		// Get reserved chars value
 		rCI := 0
 		if len(reservedChars) > 0 {
@@ -108,21 +135,15 @@ func (t *Conv) Truncate(maxWidth any, reservedChars ...any) *Conv {
 		eW := max(mWI-rCI, 0)
 		ellipsisLen := len(ellipsisStr)
 		if rCI > 0 && mWI >= ellipsisLen && eW >= ellipsisLen {
-			// Case 1: Reserved chars specified, and ellipsis fits within the effective width
-			// Need string for ellipsis methods - fallback to GetString
 			Conv := t.GetString(BuffOut)
 			t.truncateWithEllipsis(Conv, eW)
 		} else if rCI == 0 && mWI >= ellipsisLen {
-			// Case 2: No reserved chars, ellipsis fits within maxWidth
-			// Need string for ellipsis methods - fallback to GetString
 			Conv := t.GetString(BuffOut)
 			t.truncateWithEllipsis(Conv, mWI)
 		} else {
-			// Case 3: Ellipsis doesn't fit or reserved chars prevent it, just truncate
-			// OPTIMIZED: Direct buffer truncation
-			cTK := min(mWI, t.outLen)
-			t.outLen = cTK
-			t.out = t.out[:cTK]
+			Conv := t.GetString(BuffOut)
+			t.ResetBuffer(BuffOut)
+			t.WrString(BuffOut, utf8PrefixRunes(Conv, mWI))
 		}
 	}
 
